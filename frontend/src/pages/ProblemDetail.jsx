@@ -221,6 +221,7 @@ setInput("");
 
 
 {/* ── AI Panel — only shown when logged in ── */}
+
 {user && (
   <AiPanel
     code={code}

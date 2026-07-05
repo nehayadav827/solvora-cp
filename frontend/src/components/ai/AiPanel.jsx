@@ -13,13 +13,38 @@ const AI_FEATURES = [
   { id: "review", label: "Code Review", icon: "🔍" },
   { id: "complexity", label: "Complexity", icon: "📊" },
   { id: "hint", label: "Hint", icon: "💡" },
-  { id: "wrong-answer", label: "Wrong Answer Help", icon: "❌" },
-  { id: "error", label: "Error Explain", icon: "🐛" },
-  { id: "testcases", label: "Generate Tests", icon: "🧪" },
+  { id: "wrong-answer", label: "WA Help", icon: "❌" },
+  { id: "error", label: "Error", icon: "🐛" },
+  { id: "testcases", label: "Tests", icon: "🧪" },
   { id: "dryrun", label: "Dry Run", icon: "▶️" },
 ];
 
+const MarkdownResult = ({ text }) => {
+  const lines = text.split("\n");
+  return (
+    <div className="ai-markdown">
+      {lines.map((line, i) => {
+        if (line.startsWith("```")) return <div key={i} className="ai-code-fence" />;
+        if (line.startsWith("**") && line.includes("**")) {
+          const parts = line.split("**").filter(Boolean);
+          return (
+            <p key={i} className="ai-bold-line">
+              {parts.map((part, j) =>
+                j % 2 === 0 ? <strong key={j}>{part}</strong> : <span key={j}>{part}</span>
+              )}
+            </p>
+          );
+        }
+        if (/^\d+\./.test(line)) return <p key={i} className="ai-list-item">{line}</p>;
+        if (line.trim() === "") return <br key={i} />;
+        return <p key={i} className="ai-text-line">{line}</p>;
+      })}
+    </div>
+  );
+};
+
 const AiPanel = ({ code, language, problem, submitResult, input }) => {
+  const [isOpen, setIsOpen] = useState(false);
   const [activeFeature, setActiveFeature] = useState(null);
   const [result, setResult] = useState("");
   const [loading, setLoading] = useState(false);
@@ -33,25 +58,19 @@ const AiPanel = ({ code, language, problem, submitResult, input }) => {
     setError("");
     setTestCases([]);
     setLoading(true);
+    setIsOpen(true); // open panel when a feature is clicked
 
     try {
       let res;
-
       switch (featureId) {
         case "review":
-          res = await getCodeReview({
-            code,
-            language,
-            problemTitle: problem?.title,
-          });
+          res = await getCodeReview({ code, language, problemTitle: problem?.title });
           setResult(res.data.review);
           break;
-
         case "complexity":
           res = await getComplexityAnalysis({ code, language });
           setResult(res.data.analysis);
           break;
-
         case "hint":
           res = await getHint({
             problemTitle: problem?.title,
@@ -59,203 +78,143 @@ const AiPanel = ({ code, language, problem, submitResult, input }) => {
             level: hintLevel,
           });
           setResult(res.data.hint);
-          // Auto-increment hint level next time
           if (hintLevel < 3) setHintLevel(hintLevel + 1);
           break;
-
         case "wrong-answer":
           res = await explainWrongAnswer({
-            code,
-            language,
+            code, language,
             problemTitle: problem?.title,
             problemStatement: problem?.statement,
             errorMessage: submitResult?.errorMessage || "",
           });
           setResult(res.data.explanation);
           break;
-
         case "error":
           res = await explainError({
-            code,
-            language,
+            code, language,
             errorMessage: submitResult?.errorMessage || "Unknown error",
             errorType: submitResult?.verdict || "Runtime Error",
           });
           setResult(res.data.explanation);
           break;
-
         case "testcases":
           res = await generateTestCases({
             problemTitle: problem?.title,
             problemStatement: problem?.statement,
             constraints: problem?.constraints,
           });
-          setTestCases(res.data.testCases || []);
-          if (res.data.raw) setResult(res.data.raw);
+          if (res.data.success) {
+            setTestCases(res.data.testCases || []);
+          } else {
+            setError(res.data.message || "Failed to generate test cases");
+          }
           break;
-
         case "dryrun":
           res = await getDryRun({ code, language, input });
           setResult(res.data.dryRun);
           break;
-
-        default:
-          break;
       }
     } catch (err) {
-      setError(
-        err.response?.data?.message || "AI request failed. Try again."
-      );
+      setError(err.response?.data?.message || "AI request failed. Try again.");
     } finally {
       setLoading(false);
     }
   };
 
+  const closePanel = () => {
+    setIsOpen(false);
+    setActiveFeature(null);
+    setResult("");
+    setError("");
+    setTestCases([]);
+    setHintLevel(1);
+  };
+
   return (
-    <div className="ai-panel">
-      <div className="ai-panel-header">
-        <span>🤖 AI Assistant</span>
-        {activeFeature && (
-          <button
-            className="ai-close-btn"
-            onClick={() => {
-              setActiveFeature(null);
-              setResult("");
-              setError("");
-              setTestCases([]);
-              setHintLevel(1);
-            }}
-          >
-            ✕
-          </button>
-        )}
-      </div>
-
-      {/* Feature buttons */}
-      <div className="ai-features-grid">
-        {AI_FEATURES.map((f) => (
-          <button
-            key={f.id}
-            className={`ai-feature-btn ${activeFeature === f.id ? "active" : ""}`}
-            onClick={() => runFeature(f.id)}
-            disabled={loading}
-            title={f.label}
-          >
-            <span className="ai-feature-icon">{f.icon}</span>
-            <span className="ai-feature-label">{f.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Hint level selector */}
-      {activeFeature === "hint" && !loading && result && (
-        <div className="hint-level-row">
-          <span className="hint-level-text">
-            Next hint: Level {Math.min(hintLevel, 3)} / 3
-          </span>
-          <button
-            className="ai-feature-btn"
-            onClick={() => runFeature("hint")}
-            disabled={loading || hintLevel > 3}
-          >
-            {hintLevel > 3 ? "Max hints reached" : `Get Level ${hintLevel} Hint`}
-          </button>
-        </div>
-      )}
-
-      {/* Loading */}
-      {loading && (
-        <div className="ai-loading">
-          <div className="ai-spinner" />
-          <span>AI is thinking...</span>
-        </div>
-      )}
-
-      {/* Error */}
-      {error && !loading && (
-        <div className="ai-error">{error}</div>
-      )}
-
-      {/* Test cases result */}
-      {testCases.length > 0 && !loading && (
-        <div className="ai-result">
-          <h4>Generated Test Cases</h4>
-          {testCases.map((tc, i) => (
-            <div key={i} className="ai-testcase">
-              <div className="ai-testcase-header">
-                <strong>Test {i + 1}</strong>
-                {tc.description && (
-                  <span className="ai-testcase-desc">{tc.description}</span>
-                )}
-              </div>
-              <div className="ai-testcase-row">
-                <span>Input:</span>
-                <pre>{tc.input}</pre>
-              </div>
-              <div className="ai-testcase-row">
-                <span>Expected:</span>
-                <pre>{tc.expectedOutput}</pre>
-              </div>
-            </div>
+    <>
+      {/* AI Feature buttons — always visible, compact row */}
+      <div className="ai-toolbar">
+        <span className="ai-toolbar-label">🤖 AI</span>
+        <div className="ai-toolbar-buttons">
+          {AI_FEATURES.map((f) => (
+            <button
+              key={f.id}
+              className={`ai-toolbar-btn ${activeFeature === f.id && isOpen ? "active" : ""}`}
+              onClick={() => runFeature(f.id)}
+              disabled={loading}
+              title={f.label}
+            >
+              <span>{f.icon}</span>
+              <span className="ai-btn-label">{f.label}</span>
+            </button>
           ))}
         </div>
-      )}
+      </div>
 
-      {/* Text result */}
-      {result && !loading && (
-        <div className="ai-result">
-          <MarkdownResult text={result} />
+      {/* Sliding drawer — appears from bottom, doesn't cover editor */}
+      {isOpen && (
+        <div className="ai-drawer">
+          <div className="ai-drawer-header">
+            <span className="ai-drawer-title">
+              {AI_FEATURES.find(f => f.id === activeFeature)?.icon}{" "}
+              {AI_FEATURES.find(f => f.id === activeFeature)?.label}
+            </span>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {activeFeature === "hint" && !loading && result && hintLevel <= 3 && (
+                <button
+                  className="ai-hint-next"
+                  onClick={() => runFeature("hint")}
+                  disabled={loading}
+                >
+                  Next hint (Level {hintLevel})
+                </button>
+              )}
+              <button className="ai-close-btn" onClick={closePanel}>✕</button>
+            </div>
+          </div>
+
+          <div className="ai-drawer-body">
+            {loading && (
+              <div className="ai-loading">
+                <div className="ai-spinner" />
+                <span>AI is thinking...</span>
+              </div>
+            )}
+
+            {error && !loading && (
+              <div className="ai-error">{error}</div>
+            )}
+
+            {testCases.length > 0 && !loading && (
+              <div>
+                {testCases.map((tc, i) => (
+                  <div key={i} className="ai-testcase">
+                    <div className="ai-testcase-header">
+                      <strong>Test {i + 1}</strong>
+                      {tc.description && (
+                        <span className="ai-testcase-desc">{tc.description}</span>
+                      )}
+                    </div>
+                    <div className="ai-testcase-row">
+                      <span>Input:</span>
+                      <pre>{tc.input}</pre>
+                    </div>
+                    <div className="ai-testcase-row">
+                      <span>Expected:</span>
+                      <pre>{tc.expectedOutput}</pre>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {result && !loading && (
+              <MarkdownResult text={result} />
+            )}
+          </div>
         </div>
       )}
-    </div>
-  );
-};
-
-// Simple markdown-ish renderer — handles bold, code blocks, numbered lists
-const MarkdownResult = ({ text }) => {
-  const lines = text.split("\n");
-
-  return (
-    <div className="ai-markdown">
-      {lines.map((line, i) => {
-        // Code block markers
-        if (line.startsWith("```")) {
-          return <div key={i} className="ai-code-fence" />;
-        }
-
-        // Bold headers like **Time Complexity:**
-        if (line.startsWith("**") && line.includes("**")) {
-          const parts = line.split("**").filter(Boolean);
-          return (
-            <p key={i} className="ai-bold-line">
-              {parts.map((part, j) =>
-                j % 2 === 0 ? (
-                  <strong key={j}>{part}</strong>
-                ) : (
-                  <span key={j}>{part}</span>
-                )
-              )}
-            </p>
-          );
-        }
-
-        // Numbered list
-        if (/^\d+\./.test(line)) {
-          return (
-            <p key={i} className="ai-list-item">
-              {line}
-            </p>
-          );
-        }
-
-        // Empty line
-        if (line.trim() === "") {
-          return <br key={i} />;
-        }
-
-        return <p key={i} className="ai-text-line">{line}</p>;
-      })}
-    </div>
+    </>
   );
 };
 
