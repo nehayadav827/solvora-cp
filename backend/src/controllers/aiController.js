@@ -250,48 +250,65 @@ export const generateTestCases = async (req, res) => {
       });
     }
 
-    const system = `You are a competitive programming problem setter.
-Generate diverse, tricky test cases that cover edge cases well.
-Always output valid JSON only — no extra text.`;
+    // Truncate long statements to avoid token limit issues
+    const truncatedStatement = problemStatement.length > 500
+      ? problemStatement.substring(0, 500) + "..."
+      : problemStatement;
 
-    const user = `Generate 6 test cases for this problem:
+    const system = `You are a competitive programming problem setter.
+Generate diverse test cases that cover edge cases.
+Respond with ONLY a valid JSON array. No explanation, no markdown, no backticks.`;
+
+    const user = `Generate 5 test cases for this problem:
 
 Problem: ${problemTitle}
-Statement: ${problemStatement}
+Statement: ${truncatedStatement}
 ${constraints ? `Constraints: ${constraints}` : ""}
 
-Include:
-- 2 basic/normal cases
-- 2 edge cases (minimum input, maximum input, empty, single element)
-- 2 tricky cases (could trip up naive solutions)
-
-Respond with ONLY a JSON array, no other text:
+Each test case must match the actual stdin/stdout format used by an online judge.
+Return ONLY this JSON array with no other text:
 [
-  { "input": "...", "expectedOutput": "...", "description": "..." },
-  ...
+  { "input": "...", "expectedOutput": "...", "description": "normal case" },
+  { "input": "...", "expectedOutput": "...", "description": "edge case" },
+  { "input": "...", "expectedOutput": "...", "description": "minimum input" },
+  { "input": "...", "expectedOutput": "...", "description": "larger input" },
+  { "input": "...", "expectedOutput": "...", "description": "tricky case" }
 ]`;
 
     const result = await askGroq(system, user);
 
-    // Parse JSON from response
+    // More robust JSON parsing
     let testCases;
     try {
-      const cleaned = result
-        .replace(/```json/g, "")
-        .replace(/```/g, "")
-        .trim();
-      testCases = JSON.parse(cleaned);
-    } catch {
-      // If parsing fails return raw text
-      return res.status(200).json({ success: true, testCases: [], raw: result });
+      // Strip everything before first [ and after last ]
+      const jsonStart = result.indexOf("[");
+      const jsonEnd = result.lastIndexOf("]") + 1;
+
+      if (jsonStart === -1 || jsonEnd === 0) {
+        throw new Error("No JSON array found in response");
+      }
+
+      const jsonStr = result.substring(jsonStart, jsonEnd);
+      testCases = JSON.parse(jsonStr);
+    } catch (parseErr) {
+      console.error("JSON parse error:", parseErr.message);
+      console.error("Raw result:", result);
+      return res.status(200).json({
+        success: false,
+        message: "AI returned invalid format. Try again.",
+        testCases: [],
+      });
     }
 
     return res.status(200).json({ success: true, testCases });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("Generate test cases error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
   }
 };
-
 // ─────────────────────────────────────────────
 // 7. Dry Run Visualizer
 // ─────────────────────────────────────────────
