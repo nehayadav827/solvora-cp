@@ -13,6 +13,9 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuthStore } from "./store/authStore";
 import Contests from "./pages/Contests";
 import ContestDetail from "./pages/ContestDetail";
+import AdminPanel from "./pages/AdminPanel";
+import AdminProblemForm from "./pages/AdminProblemForm";
+import AdminContestForm from "./pages/AdminContestForm";
 
 function App() {
   const initAuth = useAuthStore((state) => state.initAuth);
@@ -41,6 +44,11 @@ function App() {
 
           <Route path="/contests" element={<Contests />} />
 <Route path="/contests/:slug" element={<ContestDetail />} />
+
+<Route path="/admin" element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
+<Route path="/admin/problems/new" element={<ProtectedRoute><AdminProblemForm /></ProtectedRoute>} />
+<Route path="/admin/problems/edit/:slug" element={<ProtectedRoute><AdminProblemForm /></ProtectedRoute>} />
+<Route path="/admin/contests/new" element={<ProtectedRoute><AdminContestForm /></ProtectedRoute>} />
 
         </Routes>
       </div>

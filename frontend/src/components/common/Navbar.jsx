@@ -40,6 +40,12 @@ const Navbar = () => {
             <Link to="/dashboard" className={isActive("/dashboard")}>Dashboard</Link>
           </>
         )}
+
+      
+{user && (user.role === "admin" || user.role === "problemsetter") && (
+  <Link to="/admin" className={isActive("/admin")}>Admin</Link>
+)}
+
       </div>
 
       <div className="navbar-right">
