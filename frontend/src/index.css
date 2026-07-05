@@ -2350,3 +2350,15 @@ select.input {
     gap: 4px;
   }
 }
+
+.ai-rate-limit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--orange);
+  background: var(--orange-dim);
+  border: 1px solid rgba(240,165,0,0.2);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  font-size: 13px;
+}

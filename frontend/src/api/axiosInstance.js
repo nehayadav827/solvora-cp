@@ -27,6 +27,13 @@ axiosInstance.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
+  // Handle rate limiting first
+    if (error.response?.status === 429) {
+      return Promise.reject(error);
+    }
+
+
+
     if (
       error.response?.status === 401 &&
       !originalRequest._retry &&
@@ -69,7 +76,7 @@ axiosInstance.interceptors.response.use(
         );
       }
     }
-
+    
     return Promise.reject(error);
   }
 );

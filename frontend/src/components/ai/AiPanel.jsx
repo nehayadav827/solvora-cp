@@ -181,9 +181,19 @@ const AiPanel = ({ code, language, problem, submitResult, input }) => {
               </div>
             )}
 
-            {error && !loading && (
-              <div className="ai-error">{error}</div>
-            )}
+           
+{error && !loading && (
+  <div className={`ai-error ${error.includes("hour") ? "ai-rate-limit" : ""}`}>
+    {error.includes("hour") ? (
+      <>
+        <span style={{ fontSize: 18 }}>⏳</span>
+        <span>{error}</span>
+      </>
+    ) : (
+      error
+    )}
+  </div>
+)}
 
             {testCases.length > 0 && !loading && (
               <div>
