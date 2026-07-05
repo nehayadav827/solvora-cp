@@ -44,9 +44,11 @@ const [ioTab, setIoTab] = useState("input");
       try {
         const res = await getProblemBySlug(slug);
         setProblem(res.data.problem);
-        if (res.data.problem.examples?.length > 0) {
-          setInput(res.data.problem.examples[0].input);
-        }
+        
+       // Don't pre-fill with display-format examples
+// User should type raw stdin input themselves
+setInput("");
+
       } catch (err) {
         setError(err.response?.data?.message || "Problem not found");
       } finally {

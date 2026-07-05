@@ -35,28 +35,45 @@ const ProblemStatement = ({ problem }) => {
       )}
 
       {problem.examples?.length > 0 && (
-        <div className="problem-section">
-          <h4>Examples</h4>
-          {problem.examples.map((example, idx) => (
-            <div key={idx} className="example-block">
-              <div className="example-row">
-                <strong>Input:</strong>
-                <pre>{example.input}</pre>
-              </div>
-              <div className="example-row">
-                <strong>Output:</strong>
-                <pre>{example.output}</pre>
-              </div>
-              {example.explanation && (
-                <div className="example-row">
-                  <strong>Explanation:</strong>
-                  <p>{example.explanation}</p>
-                </div>
-              )}
-            </div>
-          ))}
+  <div className="problem-section">
+    <h4>Examples</h4>
+
+    {problem.examples.map((example, idx) => (
+      <div key={idx} className="example-block">
+        <div className="example-row">
+          <strong>Input:</strong>
+          <pre>{example.input}</pre>
         </div>
-      )}
+
+        <div className="example-row">
+          <strong>Output:</strong>
+          <pre>{example.output}</pre>
+        </div>
+
+        {example.explanation && (
+          <div className="example-row">
+            <strong>Explanation:</strong>
+            <p>{example.explanation}</p>
+          </div>
+        )}
+      </div>
+    ))}
+
+    {/* Input format note */}
+    <p
+      style={{
+        fontSize: "12px",
+        color: "var(--text-muted)",
+        marginTop: "8px",
+        fontStyle: "italic",
+      }}
+    >
+      Note: The Input box accepts raw stdin. Type your input directly,
+      e.g. for Valid Parentheses type <code>()</code> not{" "}
+      <code>s = "()"</code>.
+    </p>
+  </div>
+)}
 
       <div className="problem-limits">
         <span>Time Limit: {problem.timeLimit}s</span>
