@@ -30,7 +30,23 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
       select: false,
     },
+   
+    // Add inside userSchema fields
+isVerified: {
+  type: Boolean,
+  default: false,
+},
 
+otp: {
+  code: {
+    type: String,
+    default: null,
+  },
+  expiresAt: {
+    type: Date,
+    default: null,
+  },
+},
     role: {
       type: String,
       enum: ["user", "admin", "problemsetter"],

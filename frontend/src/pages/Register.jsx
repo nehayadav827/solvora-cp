@@ -22,20 +22,25 @@ const Register = () => {
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-    setSubmitting(true);
+  e.preventDefault();
+  setError("");
+  setSubmitting(true);
+  try {
+    const res = await registerUser(formData);
 
-    try {
-      const res = await registerUser(formData);
+    if (res.data.requiresVerification) {
+      // Redirect to OTP verification page with email
+      navigate("/verify-otp", { state: { email: res.data.email } });
+    } else {
       setAuth(res.data.user, res.data.accessToken);
       navigate("/");
-    } catch (err) {
-      setError(err.response?.data?.message || "Registration failed");
-    } finally {
-      setSubmitting(false);
     }
-  };
+  } catch (err) {
+    setError(err.response?.data?.message || "Registration failed");
+  } finally {
+    setSubmitting(false);
+  }
+};
 
   return (
     <div className="auth-page">

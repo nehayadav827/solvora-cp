@@ -13,3 +13,6 @@ export const getMe = (accessToken) =>
   axiosInstance.get("/auth/me", {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
+
+  export const verifyOTP     = (data)         => axiosInstance.post("/auth/verify-otp", data);
+export const resendOTP     = (email)        => axiosInstance.post("/auth/resend-otp", { email });

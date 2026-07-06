@@ -1,146 +1,322 @@
-import jwt from "jsonwebtoken";
 import User from "../models/User.js";
-
-import {
-  generateAccessToken,
-  generateRefreshToken,
-} from "../utils/generateToken.js";
+import jwt from "jsonwebtoken";
+import { generateAccessToken, generateRefreshToken } from "../utils/generateToken.js";
+import { sendOTPEmail } from "../config/email.js";
 
 const cookieOptions = {
-  httpOnly: true,   // JS cannot read this cookie — XSS protection
-  secure: process.env.NODE_ENV === "production", // HTTPS only in prod
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
   sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
   maxAge: 7 * 24 * 60 * 60 * 1000,
-  path: "/",        // cookie sent on all routes
+  path: "/",
 };
 
-//register controller
+// Helper — generate a 6-digit OTP
+const generateOTP = () =>
+  Math.floor(100000 + Math.random() * 900000).toString();
 
-export const register  = async (req, res) => {
+/**
+ * @desc    Register — creates unverified account and sends OTP
+ * @route   POST /api/auth/register
+ * @access  Public
+ */
+export const register = async (req, res) => {
   try {
-    const {
-      firstName,
-      lastName,
-      email,
-      password,
-    } = req.body;
+    const { firstName, lastName, email, password } = req.body;
 
-    const existingUser = await User.findOne({
-      email,
-    });
-
-    if (existingUser) {
+    if (!firstName || !lastName || !email || !password) {
       return res.status(400).json({
         success: false,
-        message: "User already exists",
+        message: "Please provide firstName, lastName, email, and password",
       });
     }
 
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
+
+    if (existingUser) {
+      // If they registered but never verified — resend OTP
+      if (!existingUser.isVerified) {
+        const otp = generateOTP();
+        existingUser.otp = {
+          code: otp,
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 min
+        };
+        await existingUser.save({ validateBeforeSave: false });
+        await sendOTPEmail(email, existingUser.firstName, otp);
+
+        return res.status(200).json({
+          success: true,
+          message: "Account exists but not verified. A new OTP has been sent to your email.",
+          email: existingUser.email,
+          requiresVerification: true,
+        });
+      }
+
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists",
+      });
+    }
+
+    // Generate OTP
+    const otp = generateOTP();
+
+    // Create user — unverified
     const user = await User.create({
-      firstName,
-      lastName,
-      email,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: email.toLowerCase().trim(),
       password,
+      isVerified: false,
+      otp: {
+        code: otp,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      },
     });
 
-    const accessToken =
-      generateAccessToken(user._id);
+    // Send OTP email
+    await sendOTPEmail(email, firstName, otp);
 
-    const refreshToken =
-      generateRefreshToken(user._id);
-
-    user.refreshToken = refreshToken;
-
-    await user.save();
-
-    res.cookie(
-      "refreshToken",
-      refreshToken,
-      cookieOptions
-    );
-
-  res.status(201).json({
-  success: true,
-  accessToken,
-  user: {
-    id: user._id,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    email: user.email,
-    role: user.role,
-  },
-});
+    return res.status(201).json({
+      success: true,
+      message: "Account created. Please check your email for the OTP.",
+      email: user.email,
+      requiresVerification: true,
+    });
 
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists",
+      });
+    }
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 
+/**
+ * @desc    Verify OTP — marks account as verified and logs in
+ * @route   POST /api/auth/verify-otp
+ * @access  Public
+ */
+export const verifyOTP = async (req, res) => {
+  try {
+    const { email, otp } = req.body;
 
-//login controller
+    if (!email || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and OTP are required",
+      });
+    }
+
+    const user = await User.findOne({
+      email: email.toLowerCase(),
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "No account found with this email",
+      });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({
+        success: false,
+        message: "Account is already verified. Please login.",
+      });
+    }
+
+    // Check OTP exists
+    if (!user.otp?.code || !user.otp?.expiresAt) {
+      return res.status(400).json({
+        success: false,
+        message: "No OTP found. Please request a new one.",
+      });
+    }
+
+    // Check OTP expired
+    if (new Date() > new Date(user.otp.expiresAt)) {
+      return res.status(400).json({
+        success: false,
+        message: "OTP has expired. Please request a new one.",
+      });
+    }
+
+    // Check OTP matches
+    if (user.otp.code !== otp.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid OTP. Please try again.",
+      });
+    }
+
+    // Mark verified and clear OTP
+    user.isVerified = true;
+    user.otp        = { code: null, expiresAt: null };
+    await user.save({ validateBeforeSave: false });
+
+    // Generate tokens and log them in
+    const accessToken  = generateAccessToken(user._id);
+    const refreshToken = generateRefreshToken(user._id);
+
+    user.refreshToken = refreshToken;
+    await user.save({ validateBeforeSave: false });
+
+    res.cookie("refreshToken", refreshToken, cookieOptions);
+
+    return res.status(200).json({
+      success: true,
+      message: "Email verified successfully! Welcome to CodeArena.",
+      accessToken,
+      user: {
+        id:        user._id,
+        firstName: user.firstName,
+        lastName:  user.lastName,
+        email:     user.email,
+        role:      user.role,
+      },
+    });
+
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * @desc    Resend OTP
+ * @route   POST /api/auth/resend-otp
+ * @access  Public
+ */
+export const resendOTP = async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: "Email is required",
+      });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "No account found with this email",
+      });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({
+        success: false,
+        message: "Account is already verified",
+      });
+    }
+
+    const otp = generateOTP();
+
+    user.otp = {
+      code:      otp,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    };
+
+    await user.save({ validateBeforeSave: false });
+    await sendOTPEmail(email, user.firstName, otp);
+
+    return res.status(200).json({
+      success: true,
+      message: "A new OTP has been sent to your email",
+    });
+
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * @desc    Login — blocks unverified accounts
+ * @route   POST /api/auth/login
+ * @access  Public
+ */
 export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email })
-      .select("+password");
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide email and password",
+      });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() })
+      .select("+password +refreshToken");
 
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Invalid credentials",
+        message: "Invalid email or password",
       });
     }
 
-    const isMatch =
-      await user.comparePassword(password);
-
+    const isMatch = await user.comparePassword(password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: "Invalid credentials",
+        message: "Invalid email or password",
       });
     }
 
-    const accessToken =
-      generateAccessToken(user._id);
+    // Block unverified users from logging in
+    if (!user.isVerified) {
+      // Send fresh OTP
+      const otp = generateOTP();
+      user.otp = {
+        code:      otp,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      };
+      await user.save({ validateBeforeSave: false });
+      await sendOTPEmail(email, user.firstName, otp);
 
-    const refreshToken =
-      generateRefreshToken(user._id);
+      return res.status(403).json({
+        success: false,
+        message: "Please verify your email first. A new OTP has been sent.",
+        email: user.email,
+        requiresVerification: true,
+      });
+    }
+
+    const accessToken  = generateAccessToken(user._id);
+    const refreshToken = generateRefreshToken(user._id);
 
     user.refreshToken = refreshToken;
+    await user.save({ validateBeforeSave: false });
 
-    await user.save();
+    res.cookie("refreshToken", refreshToken, cookieOptions);
 
-    res.cookie(
-      "refreshToken",
-      refreshToken,
-      cookieOptions
-    );
-
-    res.status(200).json({
-  success: true,
-  accessToken,
-  user: {
-    id: user._id,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    email: user.email,
-    role: user.role,
-  },
-});
+    return res.status(200).json({
+      success: true,
+      message: "Login successful",
+      accessToken,
+      user: {
+        id:        user._id,
+        firstName: user.firstName,
+        lastName:  user.lastName,
+        email:     user.email,
+        role:      user.role,
+      },
+    });
 
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 
+// Keep your existing logout, refresh, getMe exactly as they are
   //Logout Controller
   export const logout = async (req, res) => {
   try {

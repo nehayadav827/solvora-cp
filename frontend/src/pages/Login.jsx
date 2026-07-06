@@ -14,19 +14,26 @@ const Login = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-    setSubmitting(true);
-    try {
-      const res = await loginUser(formData);
-      setAuth(res.data.user, res.data.accessToken);
-      navigate("/");
-    } catch (err) {
-      setError(err.response?.data?.message || "Login failed");
-    } finally {
-      setSubmitting(false);
+  e.preventDefault();
+  setError("");
+  setSubmitting(true);
+  try {
+    const res = await loginUser(formData);
+    setAuth(res.data.user, res.data.accessToken);
+    navigate("/");
+  } catch (err) {
+    // If account not verified — redirect to OTP page
+    if (err.response?.data?.requiresVerification) {
+      navigate("/verify-otp", {
+        state: { email: err.response.data.email }
+      });
+      return;
     }
-  };
+    setError(err.response?.data?.message || "Login failed");
+  } finally {
+    setSubmitting(false);
+  }
+};
 
   return (
     <div className="auth-page">

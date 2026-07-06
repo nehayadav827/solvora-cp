@@ -16,6 +16,7 @@ import ContestDetail from "./pages/ContestDetail";
 import AdminPanel from "./pages/AdminPanel";
 import AdminProblemForm from "./pages/AdminProblemForm";
 import AdminContestForm from "./pages/AdminContestForm";
+import VerifyOTP from "./pages/VerifyOTP";
 
 function App() {
   const initAuth = useAuthStore((state) => state.initAuth);
@@ -49,6 +50,8 @@ function App() {
 <Route path="/admin/problems/new" element={<ProtectedRoute><AdminProblemForm /></ProtectedRoute>} />
 <Route path="/admin/problems/edit/:slug" element={<ProtectedRoute><AdminProblemForm /></ProtectedRoute>} />
 <Route path="/admin/contests/new" element={<ProtectedRoute><AdminContestForm /></ProtectedRoute>} />
+
+<Route path="/verify-otp" element={<VerifyOTP />} />
 
         </Routes>
       </div>

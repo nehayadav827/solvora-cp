@@ -2776,3 +2776,36 @@ select.input {
   border-radius: var(--radius-md);
   font-size: 14px;
 }
+
+/* ── OTP Input ── */
+.otp-inputs {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.otp-box {
+  width: 48px;
+  height: 56px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  background: var(--bg-input);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  transition: all 0.15s;
+  caret-color: var(--blue);
+}
+
+.otp-box:focus {
+  border-color: var(--blue);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(74,158,255,0.15);
+}
+
+.otp-box:not(:placeholder-shown) {
+  border-color: var(--blue);
+  background: var(--blue-dim);
+}
